@@ -1,0 +1,1692 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL 關聯圖</title>
+<style>
+
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            padding: 24px;
+            line-height: 1.5;
+        }
+
+        .panel22 {
+            background: var(--card-bg);
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            padding: 16px;
+        }
+
+        .panel22-header {
+		    padding-bottom:5px;
+        }
+
+        .panel-title {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+
+        textarea {
+            width: 100%;
+            height: 670px;
+            padding: 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-family: "Fira Code", "Cascadia Code", Consolas, Monaco, monospace;
+            font-size: 13.5px;
+            line-height: 1.5;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        textarea:focus {
+            border-color: var(--primary);
+        }
+
+        #outputSql {
+            border-color: #334155;
+        }
+
+
+  /* 版面:上方輸入 SQL,中間是可捲動的表格關聯圖(由左到右依 JOIN 順序分層),下方列出 WHERE 與輸出欄位 */
+  :root {
+    --bg: #f3f5f8;
+    --panel: #ffffff;
+    --fg: #1a2330;
+    --muted: #5b6878;
+    --line: #d3dae3;
+    --line-soft: #e6ebf1;
+    --grid-dot: #d9e0e8;
+    --root: #3a4659;
+    --inner: #1c68ad;
+    --left: #0b7a5f;
+    --right: #b45309;
+    --full: #6d3fc0;
+    --cross: #6b7280;
+    --sel: #111827;
+    --sel-fill: rgba(60, 70, 90, .12);
+    --key: #a35a00;
+    --ft-bg: #f6f1e4;
+    --ft-fg: #5a4310;
+    --err: #b42318;
+    --btn-fg: #ffffff;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #11161d; --panel: #19212b; --fg: #e4e9ef; --muted: #8f9cae;
+      --line: #2d3846; --line-soft: #232d39; --grid-dot: #202a36;
+      --root: #55627a; --inner: #2f6fb0; --left: #178a6c; --right: #b8560c; --full: #7a54c8; --cross: #7a8594; --sel: #f3f4f6; --sel-fill: rgba(200, 210, 230, .12); --key: #e0a040;
+      --ft-bg: #2a2416; --ft-fg: #e6cf94; --err: #ff8a7a; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #11161d; --panel: #19212b; --fg: #e4e9ef; --muted: #8f9cae;
+    --line: #2d3846; --line-soft: #232d39; --grid-dot: #202a36;
+    --root: #55627a; --inner: #2f6fb0; --left: #178a6c; --right: #b8560c; --full: #7a54c8; --cross: #7a8594; --sel: #f3f4f6; --sel-fill: rgba(200, 210, 230, .12); --key: #e0a040;
+    --ft-bg: #2a2416; --ft-fg: #e6cf94; --err: #ff8a7a; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); margin: 0; padding-block: 20px 40px;
+         padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .wrap { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .01em; }
+  .sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  textarea#sql { width: 100%; min-height: 710px; resize: vertical; font: 12.5px/1.5 var(--mono); color: var(--fg);
+             background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; tab-size: 2; }
+  textarea:focus-visible, button:focus-visible { outline: 2px solid var(--inner); outline-offset: 2px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+  button { font: 600 13px var(--sans); border-radius: 6px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--inner); background: var(--inner); color: var(--btn-fg); }
+  button.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+  #msg { font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+  #msg.err { color: var(--err); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend svg { display: block; }
+  .scroller { overflow: auto; background-color: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+              background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); background-size: 18px 18px; max-height: 750px; }
+  #canvas { position: relative; width: max-content; min-width: 100%; }
+  #links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; overflow: visible; }
+  #layers { position: relative; z-index: 1; display: flex; gap: 100px; align-items: flex-start; padding: 26px; }
+  .layer { display: flex; flex-direction: column; gap: 22px; }
+  .box { width: 252px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .hd { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px; color: #fff; background: var(--root); }
+  .box.inner .hd { background: var(--inner); }
+  .box.left .hd { background: var(--left); }
+  .box.right .hd { background: var(--right); }
+  .box.full .hd { background: var(--full); }
+  .box.cross .hd { background: var(--cross); }
+  .box.sel { outline: 2px dashed var(--sel); outline-offset: 3px; }
+  .marquee { position: absolute; z-index: 6; border: 1px dashed var(--sel); background: var(--sel-fill); pointer-events: none; }
+  .selbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: -6px; }
+  button.small { font-size: 12px; padding: 4px 10px; }
+  [hidden] { display: none !important; }
+  #layers.free { display: block; padding: 0; }
+  .box.free { position: absolute; }
+  .hd { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .hd:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+  .box.drag { z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+  .box.drag .hd { cursor: grabbing; }
+  .hd .al { font-size: 15px; font-weight: 700; }
+  .hd .tn { font: 14px var(--mono); font-weight: 700; opacity: .9; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; padding-left:9px; color:#feba01;}
+  .hd .jt { font-size: 10px; letter-spacing: .07em; background: rgba(255,255,255,.22); padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 3px 10px; min-height: 25px; font: 12px var(--mono); border-top: 1px solid var(--line-soft); }
+  .row .nm { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .row.key .nm { color: var(--key); font-weight: 600; }
+  .row.hl { background: var(--line-soft); }
+  .row.muted { color: var(--muted); font-style: italic; }
+  .chk { flex: 0 0 auto; width: 14px; height: 14px; border: 1px solid var(--muted); border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font: 700 10px var(--sans); line-height: 1; }
+  .chk.on { background: var(--inner); border-color: var(--inner); color: #fff; }
+  .chk.on::after { content: "✓"; }
+  .chk.fx { font-style: italic; color: var(--muted); }
+  .tag { font: 600 9.5px var(--sans); letter-spacing: .06em; color: var(--key); border: 1px solid var(--key); border-radius: 3px; padding: 0 4px; }
+  .ft { background: var(--ft-bg); color: var(--ft-fg); border-top: 1px solid var(--line); padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .ft div { font: 11.5px var(--mono); overflow-wrap: anywhere; }
+  .ft b { font: 700 9.5px var(--sans); letter-spacing: .06em; margin-right: 6px; }
+  g.lk.inner { --c: var(--inner); }
+  g.lk.left { --c: var(--left); }
+  g.lk.right { --c: var(--right); }
+  g.lk.full { --c: var(--full); }
+  g.lk.cross { --c: var(--cross); }
+  g.lk path { fill: none; stroke: var(--c); stroke-width: 1.8; }
+  g.lk.left path { stroke-dasharray: 8 4; }
+  g.lk.right path { stroke-dasharray: 3 3; }
+  g.lk.full path { stroke-dasharray: 11 3 2 3; }
+  g.lk.cross path { stroke-dasharray: 1 5; stroke-linecap: round; }
+  g.lk circle { stroke: var(--c); stroke-width: 1.8; }
+  g.lk circle.on { fill: var(--c); }
+  g.lk circle.off { fill: var(--panel); }
+  g.lk text { font: 700 10px var(--sans); fill: var(--fg); }
+  g.lk rect { fill: var(--panel); stroke: var(--c); }
+  .legend svg.lg { overflow: visible; }
+  svg.hasHl g.lk { opacity: .15; }
+  svg.hasHl g.lk.hl { opacity: 1; }
+  svg.hasHl g.lk.hl path { stroke-width: 2.6; }
+  .panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .panel h2 { font-size: 14px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+  .panel h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .panel h3 { font-size: 12px; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+  .cond { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+  .cond:first-of-type { border-top: 0; }
+  .cond code, .oc code { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; min-width: 0; flex: 1 1 auto; }
+  .chip { flex: 0 0 auto; font: 700 11px var(--sans); background: var(--line-soft); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+  .none { color: var(--muted); font-size: 13px; margin: 0; }
+  .note { color: var(--muted); font-size: 12px; margin: 8px 0 0; line-height: 1.55; }
+  .oclist { max-height: 340px; overflow: auto; }
+  .oc { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-top: 1px solid var(--line-soft); }
+  .oc:first-child { border-top: 0; }
+  .oc .as { color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
+  .oc .ty { flex: 0 0 auto; font: 600 10px var(--sans); color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-top: 2px; }
+  #jsonPanel summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  #json { margin: 10px 0 0; max-height: 360px; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre; }
+  .warn { color: var(--ft-fg); background: var(--ft-bg); border-radius: 6px; padding: 8px 12px; font-size: 12.5px; }
+  @media (prefers-reduced-motion: no-preference) { g.lk { transition: opacity .12s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>SQL 關聯圖</h1>
+    <p class="sub">貼上 SELECT ... JOIN 語法,畫出每個資料表用到的欄位、JOIN 關聯線,並在下方列出 WHERE 條件。純 JavaScript,不需要任何函式庫。</p>
+  </header>
+  <section>
+    <textarea id="inputSql" spellcheck="false" aria-label="SQL" placeholder="請在此貼上 SQL 語法..."></textarea>
+    <br /><br />
+    <div class="bar">
+      <button id="run" type="button">解析並繪圖</button>
+      <button id="sample" type="button" class="ghost">載入範例</button>
+      <button id="relayout" type="button" class="ghost">重新排列</button>
+      <button id="clear" type="button" class="ghost">清空</button>
+      <span id="msg" role="status"></span>
+    </div>
+  </section>
+
+  <div class="legend" aria-label="圖例">
+    <span><i class="chk on"></i>輸出欄位</span>
+    <span><i class="chk fx">ƒ</i>運算式內使用</span>
+    <span><span class="tag">JOIN</span>關聯欄位</span>
+  </div>
+
+  <div id="warnings"></div>
+
+  <div class="selbar">
+    <span id="selinfo"></span>
+    <button id="selAll" type="button" class="ghost small">全選</button>
+    <button id="selClear" type="button" class="ghost small" hidden>取消選取</button>
+  </div>
+  <div class="scroller" id="scroller">
+    <div id="canvas"><svg id="links"></svg><div id="layers"></div><div id="marquee" class="marquee" hidden></div></div>
+  </div>
+
+  <div class="panels">
+    <section class="panel" id="wherePanel"></section>
+    <section class="panel" id="outPanel"></section>
+  </div>
+
+  <details class="panel" id="jsonPanel">
+    <summary>解析結果 JSON(可複製到程式裡使用)</summary>
+    <div class="bar"><button id="copyJson" type="button" class="ghost">複製 JSON</button></div>
+    <pre id="json"></pre>
+  </details>
+
+  <br />
+  <div class="panel22">
+    <h1>解析資料結構 table-column:</h1>
+    <textarea id="outputSql" readonly placeholder="解析結果將顯示於此..." readonly></textarea>
+  </div>
+
+</div>
+
+
+
+<script>
+/**
+ * SQL AST 簡易詞法與作用域血緣解析器
+ * 目標：解析複雜 SQL，穿透 CTE 與 Subquery，剔除 Alias 與 Temp Table，取得底層實體 Table 與 Column Map
+ */
+class SqlLineageParser {
+    constructor() {
+        this.keywords = new Set([
+            'SELECT', 'FROM', 'WHERE', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'OUTER', 'CROSS', 'APPLY',
+            'ON', 'AND', 'OR', 'NOT', 'IN', 'EXISTS', 'BETWEEN', 'LIKE', 'IS', 'NULL', 'AS', 'WITH',
+            'GROUP', 'BY', 'HAVING', 'ORDER', 'ASC', 'DESC', 'UNION', 'ALL', 'DISTINCT', 'TOP', 'CASE',
+            'WHEN', 'THEN', 'ELSE', 'END', 'CAST', 'CONVERT', 'COALESCE', 'ISNULL', 'COUNT', 'SUM',
+            'AVG', 'MIN', 'MAX', 'OVER', 'PARTITION', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NOLOCK', 'WITH'
+        ]);
+    }
+
+    /**
+     * 主解析入口
+     * @param {string} rawSql 
+     * @returns {Map<string, string>}
+     */
+    parse(rawSql) {
+        // 1. 預處理：移除註解與字串常數，避免干擾識別字解析
+        const cleanSql = this.sanitizeSql(rawSql);
+
+        // 儲存最終結果: Map<實體表名, Set<欄位名>>
+        const physicalTableColumns = new Map();
+
+        // 儲存 CTE 定義: Map<大寫CTE名稱, { columns: Map<大寫欄位名, Array<{table, col}>> }>
+        const cteRegistry = new Map();
+
+        // 2. 抽離頂層 WITH ... CTE 區塊
+        const mainQuerySql = this.extractAndParseCTEs(cleanSql, cteRegistry, physicalTableColumns);
+
+        // 3. 解析主查詢 (包含內部的 Subquery / EXISTS / Derived Table)
+        this.analyzeQueryBlock(mainQuerySql, cteRegistry, physicalTableColumns, new Map());
+
+        // 4. 格式化為題目要求的 Map<"table_name": "col1,col2...">
+        const resultMap = new Map();
+        for (const [tableName, colSet] of physicalTableColumns.entries()) {
+            // 過濾掉 Temp Table (# 或 @ 開頭)
+            if (this.isTempTable(tableName)) continue;
+            resultMap.set(tableName, Array.from(colSet).join(','));
+        }
+
+        return resultMap;
+    }
+
+    /**
+     * 移除 SQL 註解 (-- 與 /* *\/) 並將字串常數 '...' 替換為占位符
+     */
+    sanitizeSql(sql) {
+        return sql
+            // 移除多行註解
+            .replace(/\/\*[\s\S]*?\*\//g, ' ')
+            // 移除單行註解
+            .replace(/--.*$/gm, ' ')
+            // 將單引號字串替換為 ''，避免字串內的點號或關鍵字被誤判
+            .replace(/'(?:''|[^'])*'/g, "''");
+    }
+
+    /**
+     * 判斷是否為暫存表 (Temp Table / Table Variable)
+     */
+    isTempTable(tableName) {
+        const clean = tableName.replace(/[\[\]]/g, '');
+        return clean.startsWith('#') || clean.startsWith('@');
+    }
+
+    /**
+     * 清理識別字的中括號，例如 [dbo].[USER_INFO] -> dbo.USER_INFO
+     */
+    normalizeIdentifier(id) {
+        return id.replace(/[\[\]]/g, '').trim();
+    }
+
+    /**
+     * 尋找成對括號的結束索引
+     */
+    findMatchingParen(str, openIndex) {
+        let depth = 0;
+        for (let i = openIndex; i < str.length; i++) {
+            if (str[i] === '(') depth++;
+            else if (str[i] === ')') {
+                depth--;
+                if (depth === 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 解析 WITH CTE_1 AS (...), CTE_2 AS (...)
+     * 回傳扣除 WITH 區塊後的主查詢 SQL
+     */
+    extractAndParseCTEs(sql, cteRegistry, physicalTableColumns) {
+        const trimmed = sql.trim();
+        const withMatch = trimmed.match(/^WITH\b/i);
+        if (!withMatch) return trimmed;
+
+        let pos = withMatch[0].length;
+        const len = trimmed.length;
+
+        while (pos < len) {
+            // 略過空白
+            while (pos < len && /\s/.test(trimmed[pos])) pos++;
+
+            // 讀取 CTE 名稱
+            const nameMatch = trimmed.slice(pos).match(/^([a-zA-Z0-9_#@\[\]]+)/);
+            if (!nameMatch) break;
+            const cteName = this.normalizeIdentifier(nameMatch[1]).toUpperCase();
+            pos += nameMatch[0].length;
+
+            // 略過可選的 CTE 欄位宣告 e.g. CTE_NAME (COL1, COL2)
+            while (pos < len && /\s/.test(trimmed[pos])) pos++;
+            let declaredCols = null;
+            if (trimmed[pos] === '(') {
+                const closeDecl = this.findMatchingParen(trimmed, pos);
+                if (closeDecl !== -1) {
+                    declaredCols = trimmed.slice(pos + 1, closeDecl)
+                        .split(',')
+                        .map(c => this.normalizeIdentifier(c).toUpperCase());
+                    pos = closeDecl + 1;
+                }
+            }
+
+            // 匹配 AS (
+            const asMatch = trimmed.slice(pos).match(/^\s*AS\s*\(/i);
+            if (!asMatch) break;
+            const openParenIndex = pos + asMatch[0].length - 1;
+            const closeParenIndex = this.findMatchingParen(trimmed, openParenIndex);
+            if (closeParenIndex === -1) break;
+
+            // 取出 CTE 內部的 SQL 並遞迴解析
+            const cteInnerSql = trimmed.slice(openParenIndex + 1, closeParenIndex);
+            const cteOutputLineage = this.analyzeQueryBlock(cteInnerSql, cteRegistry, physicalTableColumns, new Map());
+
+            // 若 CTE 外部有宣告欄位名稱，做對應映射
+            if (declaredCols && declaredCols.length > 0) {
+                const mappedLineage = new Map();
+                const values = Array.from(cteOutputLineage.values());
+                declaredCols.forEach((colName, idx) => {
+                    if (values[idx]) mappedLineage.set(colName, values[idx]);
+                });
+                cteRegistry.set(cteName, mappedLineage);
+            } else {
+                cteRegistry.set(cteName, cteOutputLineage);
+            }
+
+            pos = closeParenIndex + 1;
+
+            // 檢查是否有逗號代表還有下一個 CTE
+            while (pos < len && /\s/.test(trimmed[pos])) pos++;
+            if (trimmed[pos] === ',') {
+                pos++;
+            } else {
+                break;
+            }
+        }
+
+        return trimmed.slice(pos).trim();
+    }
+
+    /**
+     * 解析單一查詢區塊 (SELECT ... FROM ... JOIN ... WHERE ...)
+     * @param {string} querySql 當前層級 SQL
+     * @param {Map} cteRegistry 已註冊的 CTE 血緣表
+     * @param {Map} physicalTableColumns 全局實體表欄位收集器
+     * @param {Map} outerScopeAliases 外層傳入的別名環境 (用於關聯子查詢 Correlated Subquery)
+     * @returns {Map<string, Array<{table: string, col: string}>>} 當前查詢輸出的欄位血緣 (供上層查詢穿透)
+     */
+    analyzeQueryBlock(querySql, cteRegistry, physicalTableColumns, outerScopeAliases) {
+        // 處理 UNION / UNION ALL：拆分為多個獨立查詢區塊分別解析
+        const unionParts = this.splitTopLevelUnion(querySql);
+        if (unionParts.length > 1) {
+            let firstLineage = new Map();
+            unionParts.forEach((part, idx) => {
+                const lineage = this.analyzeQueryBlock(part, cteRegistry, physicalTableColumns, outerScopeAliases);
+                if (idx === 0) firstLineage = lineage;
+            });
+            return firstLineage;
+        }
+
+        // 1. 先找出當前層級所有的子查詢 (...)，將其替換為占位符 __SUBQUERY_N__，並先解析子查詢
+        const subqueries = [];
+        let maskedSql = '';
+        let i = 0;
+        while (i < querySql.length) {
+            if (querySql[i] === '(') {
+                const closeIdx = this.findMatchingParen(querySql, i);
+                if (closeIdx !== -1) {
+                    const inner = querySql.slice(i + 1, closeIdx);
+                    // 判斷括號內是否為子查詢 (包含 SELECT)
+                    if (/^\s*SELECT\b/i.test(inner)) {
+                        const subId = `__SUBQUERY_${subqueries.length}__`;
+                        subqueries.push({ id: subId, sql: inner });
+                        maskedSql += ` ${subId} `;
+                        i = closeIdx + 1;
+                        continue;
+                    }
+                }
+            }
+            maskedSql += querySql[i];
+            i++;
+        }
+
+        // 2. 掃描當前層級的 FROM 與 JOIN，建立 Alias -> 來源實體/CTE/Subquery 的對照表
+        // currentScope: Map<大寫Alias或表名, { type: 'PHYSICAL'|'CTE'|'SUBQUERY', name: string, lineage?: Map }>
+        const currentScope = new Map(outerScopeAliases);
+        const localTables = []; // 記錄本層級直接引入的表 (供無前綴欄位推斷)
+
+        // 先解析子查詢的血緣 (注意：關聯子查詢可能會用到外層別名，因此先建立基本表別名再跑子查詢)
+        const tableRegex = /\b(?:FROM|JOIN)\s+([a-zA-Z0-9_#@.\[\]]+)(?:\s+(?:AS\s+)?([a-zA-Z0-9_#@\[\]]+))?/gi;
+        let match;
+        while ((match = tableRegex.exec(maskedSql)) !== null) {
+            const rawSource = this.normalizeIdentifier(match[1]);
+            let rawAlias = match[2] ? this.normalizeIdentifier(match[2]) : null;
+
+            // 避免把 SQL 關鍵字 (例如 WHERE, ON, LEFT, INNER, GROUP, ORDER) 當成 Alias
+            if (rawAlias && this.keywords.has(rawAlias.toUpperCase())) {
+                rawAlias = null;
+            }
+
+            const upperSource = rawSource.toUpperCase();
+            const effectiveAlias = (rawAlias || rawSource.split('.').pop()).toUpperCase();
+
+            if (rawSource.startsWith('__SUBQUERY_')) {
+                const subObj = subqueries.find(s => s.id === rawSource);
+                if (subObj) {
+                    const subLineage = this.analyzeQueryBlock(subObj.sql, cteRegistry, physicalTableColumns, currentScope);
+                    subObj.parsed = true;
+                    const entry = { type: 'SUBQUERY', name: rawSource, lineage: subLineage };
+                    currentScope.set(effectiveAlias, entry);
+                    localTables.push(entry);
+                }
+            } else if (cteRegistry.has(upperSource)) {
+                const entry = { type: 'CTE', name: upperSource, lineage: cteRegistry.get(upperSource) };
+                currentScope.set(effectiveAlias, entry);
+                currentScope.set(upperSource, entry);
+                localTables.push(entry);
+            } else {
+                // 實體資料表 (或 Temp Table)
+                if (!this.isTempTable(rawSource)) {
+                    if (!physicalTableColumns.has(rawSource)) {
+                        physicalTableColumns.set(rawSource, new Set());
+                    }
+                }
+                const entry = { type: 'PHYSICAL', name: rawSource };
+                currentScope.set(effectiveAlias, entry);
+                currentScope.set(upperSource, entry);
+                // 支援 schema.table 的短名稱存取
+                const shortName = upperSource.split('.').pop();
+                if (!currentScope.has(shortName)) {
+                    currentScope.set(shortName, entry);
+                }
+                localTables.push(entry);
+            }
+        }
+
+        // 解析尚未解析的子查詢 (例如 WHERE EXISTS (SELECT ...) 或 SELECT (SELECT ...))
+        for (const subObj of subqueries) {
+            if (!subObj.parsed) {
+                this.analyzeQueryBlock(subObj.sql, cteRegistry, physicalTableColumns, currentScope);
+                subObj.parsed = true;
+            }
+        }
+
+        // 3. 掃描當前查詢區塊內所有的「Alias.Column」或「Table.Column」引用
+        // 排除 table_name.column_name 前面緊跟 FROM/JOIN 的情況 (那是 schema.table)
+        const colRefRegex = /\b([a-zA-Z0-9_#@\[\]]+)\.([a-zA-Z0-9_*#@\[\]]+)\b/g;
+        let colMatch;
+        while ((colMatch = colRefRegex.exec(maskedSql)) !== null) {
+            const prefix = this.normalizeIdentifier(colMatch[1]).toUpperCase();
+            const colName = this.normalizeIdentifier(colMatch[2]);
+
+            // 檢查這個 match 是否其實是 FROM dbo.USER_INFO 或 JOIN dbo.BOX_INFO
+            const beforeText = maskedSql.slice(Math.max(0, colMatch.index - 15), colMatch.index);
+            if (/\b(?:FROM|JOIN)\s+$/i.test(beforeText)) {
+                continue;
+            }
+
+            // 忽略 SELECT *
+            if (colName === '*') continue;
+
+            const target = currentScope.get(prefix);
+            if (target) {
+                this.recordColumnToPhysical(target, colName, physicalTableColumns);
+            }
+        }
+
+        // 4. 分析 SELECT 清單，建立當前查詢的輸出欄位血緣 (供外層 CTE 或 Subquery 穿透使用)
+        return this.buildSelectOutputLineage(maskedSql, currentScope, localTables, physicalTableColumns);
+    }
+
+    /**
+     * 將欄位追溯並寫入最底層的實體表集合中
+     */
+    recordColumnToPhysical(sourceEntry, colName, physicalTableColumns) {
+        const upperCol = colName.toUpperCase();
+
+        if (sourceEntry.type === 'PHYSICAL') {
+            if (!this.isTempTable(sourceEntry.name)) {
+                if (!physicalTableColumns.has(sourceEntry.name)) {
+                    physicalTableColumns.set(sourceEntry.name, new Set());
+                }
+                physicalTableColumns.get(sourceEntry.name).add(upperCol);
+            }
+        } else if (sourceEntry.type === 'CTE' || sourceEntry.type === 'SUBQUERY') {
+            // 穿透 CTE 或 Subquery，尋找該欄位對應的底層實體表與欄位
+            const lineage = sourceEntry.lineage;
+            if (lineage && lineage.has(upperCol)) {
+                const origins = lineage.get(upperCol);
+                for (const origin of origins) {
+                    if (!this.isTempTable(origin.table)) {
+                        if (!physicalTableColumns.has(origin.table)) {
+                            physicalTableColumns.set(origin.table, new Set());
+                        }
+                        physicalTableColumns.get(origin.table).add(origin.col);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 解析 SELECT ... FROM 之間的輸出欄位，建構血緣映射
+     */
+    buildSelectOutputLineage(maskedSql, currentScope, localTables, physicalTableColumns) {
+        const outputLineage = new Map();
+        const selectMatch = maskedSql.match(/\bSELECT\b(?:\s+DISTINCT\b|\s+TOP\s+\d+\b)?([\s\S]*?)\bFROM\b/i);
+        if (!selectMatch) return outputLineage;
+
+        const selectClause = selectMatch[1];
+        const selectItems = this.splitTopLevelComma(selectClause);
+
+        for (const item of selectItems) {
+            const trimmedItem = item.trim();
+            if (!trimmedItem) continue;
+
+            // 判斷輸出欄位別名: e.g. "U.USER_NAME AS UNAME" 或 "CASE ... END AS BOX_STATUS" 或 "A.USER_ID"
+            let outColName = null;
+            let exprPart = trimmedItem;
+
+            const asMatch = trimmedItem.match(/([\s\S]+?)\s+AS\s+([a-zA-Z0-9_#@\[\]]+)$/i);
+            if (asMatch) {
+                exprPart = asMatch[1].trim();
+                outColName = this.normalizeIdentifier(asMatch[2]).toUpperCase();
+            } else {
+                // 處理無 AS 的隱式別名 e.g. "A.USER_ID USER_ID" 或簡單 "A.USER_ID"
+                const tokens = trimmedItem.split(/\s+/);
+                if (tokens.length > 1 && /^[a-zA-Z0-9_#@\[\]]+$/.test(tokens[tokens.length - 1])) {
+                    const lastToken = tokens[tokens.length - 1].toUpperCase();
+                    if (!this.keywords.has(lastToken)) {
+                        outColName = this.normalizeIdentifier(lastToken);
+                        exprPart = tokens.slice(0, -1).join(' ');
+                    }
+                }
+            }
+
+            // 如果沒有明確別名，從表達式推斷 (例如 A.USER_ID -> USER_ID)
+            if (!outColName) {
+                const simpleColMatch = exprPart.match(/^(?:[a-zA-Z0-9_#@\[\]]+\.)?([a-zA-Z0-9_#@\[\]]+)$/);
+                if (simpleColMatch) {
+                    outColName = this.normalizeIdentifier(simpleColMatch[1]).toUpperCase();
+                }
+            }
+
+            if (!outColName) continue;
+
+            // 找出表達式中引用的所有底層欄位來源
+            const origins = [];
+            const refRegex = /\b([a-zA-Z0-9_#@\[\]]+)\.([a-zA-Z0-9_#@\[\]]+)\b/g;
+            let m;
+            let hasPrefixedRef = false;
+            while ((m = refRegex.exec(exprPart)) !== null) {
+                hasPrefixedRef = true;
+                const prefix = this.normalizeIdentifier(m[1]).toUpperCase();
+                const col = this.normalizeIdentifier(m[2]).toUpperCase();
+                const source = currentScope.get(prefix);
+                if (source) {
+                    origins.push(...this.resolveToPhysicalOrigins(source, col));
+                }
+            }
+
+            // 若無前綴 (例如單表查詢直接寫 SELECT USER_ID FROM dbo.USER_INFO)
+            if (!hasPrefixedRef && localTables.length === 1) {
+                const bareColMatch = exprPart.match(/^([a-zA-Z0-9_#@\[\]]+)$/);
+                if (bareColMatch) {
+                    const bareCol = this.normalizeIdentifier(bareColMatch[1]).toUpperCase();
+                    if (!this.keywords.has(bareCol)) {
+                        this.recordColumnToPhysical(localTables[0], bareCol, physicalTableColumns);
+                        origins.push(...this.resolveToPhysicalOrigins(localTables[0], bareCol));
+                    }
+                }
+            }
+
+            if (origins.length > 0) {
+                outputLineage.set(outColName, origins);
+            }
+        }
+
+        return outputLineage;
+    }
+
+    /**
+     * 遞迴取得最底層的 { table, col } 陣列
+     */
+    resolveToPhysicalOrigins(sourceEntry, colName) {
+        const upperCol = colName.toUpperCase();
+        if (sourceEntry.type === 'PHYSICAL') {
+            return [{ table: sourceEntry.name, col: upperCol }];
+        }
+        if ((sourceEntry.type === 'CTE' || sourceEntry.type === 'SUBQUERY') && sourceEntry.lineage) {
+            return sourceEntry.lineage.get(upperCol) || [];
+        }
+        return [];
+    }
+
+    /**
+     * 依最外層逗號拆分字串 (忽略括號內的逗號)
+     */
+    splitTopLevelComma(str) {
+        const parts = [];
+        let depth = 0;
+        let current = '';
+        for (let i = 0; i < str.length; i++) {
+            const ch = str[i];
+            if (ch === '(') depth++;
+            else if (ch === ')') depth--;
+
+            if (ch === ',' && depth === 0) {
+                parts.push(current);
+                current = '';
+            } else {
+                current += ch;
+            }
+        }
+        if (current.trim()) parts.push(current);
+        return parts;
+    }
+
+    /**
+     * 依最外層 UNION / UNION ALL 拆分查詢
+     */
+    splitTopLevelUnion(sql) {
+        const parts = [];
+        let depth = 0;
+        let lastIdx = 0;
+        const unionRegex = /\bUNION(?:\s+ALL)?\b/gi;
+        
+        for (let i = 0; i < sql.length; i++) {
+            if (sql[i] === '(') depth++;
+            else if (sql[i] === ')') depth--;
+            else if (depth === 0) {
+                unionRegex.lastIndex = i;
+                const m = unionRegex.exec(sql);
+                if (m && m.index === i) {
+                    parts.push(sql.slice(lastIdx, i));
+                    i += m[0].length - 1;
+                    lastIdx = i + 1;
+                }
+            }
+        }
+        parts.push(sql.slice(lastIdx));
+        return parts;
+    }
+}
+
+
+function executeParse21() {
+    const sql = inputEl.value.trim();
+    if (!sql) {
+        outputEl.value = '// 請先輸入 SQL 語法';
+        return;
+    }
+
+    try {
+        const parser = new SqlLineageParser();
+        const resultMap = parser.parse(sql);
+
+        // 格式化輸出為易讀的 JS Map 結構字串
+        let outputLines = ['const tableColumnMap = new Map(['];
+        const entries = Array.from(resultMap.entries());
+        
+        entries.forEach(([table, cols], index) => {
+            const comma = index < entries.length - 1 ? ',' : '';
+            outputLines.push(`  ["${table}", "${cols}"]${comma}`);
+        });
+        outputLines.push(']);');
+        outputLines.push('');
+        outputLines.push('// --- 結構預覽 ---');
+        entries.forEach(([table, cols]) => {
+            outputLines.push(`// "${table}": "${cols}"`);
+        });
+
+        outputEl.value = outputLines.join('\n');
+    } catch (err) {
+        outputEl.value = `// 解析發生錯誤:\n// ${err.message}`;
+        console.error(err);
+    }
+}
+
+
+function executeParse22() {
+    const sql = inputEl.value.trim();
+    if (!sql) {
+        outputEl.value = '// 請先輸入 SQL 語法';
+        return;
+    }
+
+    try {
+        const parser = new SqlLineageParser();
+        const resultMap = parser.parse(sql);
+
+        // 格式化輸出為易讀的 JS Map 結構字串
+        let outputLines = [];
+        const entries = Array.from(resultMap.entries());
+        
+        entries.forEach(([table, cols]) => {
+            //outputLines.push(`"${table}":\n "${cols}"\n\n`);
+            outputLines.push(`"${table}":\n "${cols}"\n\n`);
+        });
+        outputEl.value = outputLines.join('\n');
+
+    } catch (err) {
+        outputEl.value = `// 解析發生錯誤:\n// ${err.message}`;
+        console.error(err);
+    }
+}
+
+
+
+// ================= UI 互動邏輯 =================
+const inputEl = document.getElementById('inputSql');
+const outputEl = document.getElementById('outputSql');
+
+</script>
+
+
+<script>
+// <parser>
+/* ---------- SQL 解析器(純 JS,只處理最外層 SELECT) ---------- */
+const JOIN_PRE = new Set(['INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS', 'NATURAL', 'OUTER']);
+const NOT_REF = new Set(['NULL', 'TRUE', 'FALSE', 'CURRENT_TIMESTAMP', 'CURRENT_DATE', 'DEFAULT']);
+const PAREN_AFTER_KW = new Set(['AND', 'OR', 'IN', 'NOT', 'ON', 'WHEN', 'THEN', 'ELSE', 'CASE', 'AS', 'EXISTS', 'SELECT', 'WHERE', 'LIKE', 'BETWEEN', 'IS', 'ANY', 'ALL', 'SOME']);
+const NOT_ALIAS = new Set(['END', 'NULL', 'ASC', 'DESC', 'AND', 'OR', 'NOT', 'IS', 'IN', 'LIKE', 'BETWEEN', 'THEN', 'ELSE', 'WHEN', 'CASE']);
+const up = s => String(s).toUpperCase();
+const isOp = (t, v) => !!t && t.t === 'op' && t.v === v;
+const kwOf = t => (t && t.t === 'id' && t.raw) ? up(t.v) : null;
+
+function tokenize(sql) {
+  const toks = [];
+  const n = sql.length;
+  let i = 0;
+  while (i < n) {
+    const c = sql[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '-' && sql[i + 1] === '-') { while (i < n && sql[i] !== '\n') i++; continue; }
+    if (c === '/' && sql[i + 1] === '*') { const e = sql.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+    if (c === "'" || ((c === 'N' || c === 'n') && sql[i + 1] === "'")) {
+      const st = i;
+      let j = c === "'" ? i + 1 : i + 2;
+      while (j < n) {
+        if (sql[j] === "'") { if (sql[j + 1] === "'") { j += 2; continue; } break; }
+        j++;
+      }
+      toks.push({ t: 'str', v: sql.slice(st, j + 1) });
+      i = j + 1;
+      continue;
+    }
+    if (c === '"' || c === '[' || c === '`') {
+      const close = c === '[' ? ']' : c;
+      const e = sql.indexOf(close, i + 1);
+      const j = e < 0 ? n : e;
+      toks.push({ t: 'id', v: sql.slice(i + 1, j) });
+      i = j + 1;
+      continue;
+    }
+    if (/[A-Za-z_#@一-鿿]/.test(c) || (c === ':' && sql[i - 1] !== ':' && /[A-Za-z_]/.test(sql[i + 1] || ''))) {
+      let j = i + 1;
+      while (j < n && /[\w#$@一-鿿]/.test(sql[j])) j++;
+      toks.push({ t: 'id', v: sql.slice(i, j), raw: true });
+      i = j;
+      continue;
+    }
+    if (/\d/.test(c)) {
+      let j = i + 1;
+      while (j < n && /[\d.]/.test(sql[j])) j++;
+      toks.push({ t: 'num', v: sql.slice(i, j) });
+      i = j;
+      continue;
+    }
+    const two = sql.slice(i, i + 2);
+    if (['<>', '>=', '<=', '!=', '||'].includes(two)) { toks.push({ t: 'op', v: two }); i += 2; continue; }
+    toks.push({ t: 'op', v: c });
+    i++;
+  }
+  return toks;
+}
+
+function tokText(toks) {
+  let s = '';
+  toks.forEach((t, i) => {
+    const p = toks[i - 1];
+    let sp = ' ';
+    if (!p) sp = '';
+    else if (isOp(t, '.') || isOp(p, '.') || isOp(t, ',') || isOp(t, ')') || isOp(p, '(')) sp = '';
+    else if (isOp(t, '(') && p.t === 'id' && !PAREN_AFTER_KW.has(kwOf(p))) sp = '';
+    s += sp + t.v;
+  });
+  return s;
+}
+
+function depthWalk(toks, fn) {
+  let d = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (isOp(t, '(')) d++;
+    else if (isOp(t, ')')) d--;
+    if (fn(t, i, d) === true) return i;
+  }
+  return -1;
+}
+
+function splitComma(toks) {
+  const out = [];
+  let cur = [], d = 0;
+  for (const t of toks) {
+    if (isOp(t, '(')) d++;
+    else if (isOp(t, ')')) d--;
+    if (d === 0 && isOp(t, ',')) { out.push(cur); cur = []; } else cur.push(t);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+function splitAnd(toks) {
+  const out = [];
+  let cur = [], d = 0, between = false;
+  for (const t of toks) {
+    if (isOp(t, '(')) d++;
+    else if (isOp(t, ')')) d--;
+    const k = d === 0 ? kwOf(t) : null;
+    if (k === 'BETWEEN') between = true;
+    if (k === 'AND') {
+      if (between) { between = false; cur.push(t); continue; }
+      out.push(cur); cur = []; continue;
+    }
+    cur.push(t);
+  }
+  if (cur.length) out.push(cur);
+  return out.filter(x => x.length);
+}
+
+const hasSub = toks => toks.some(t => kwOf(t) === 'SELECT');
+
+function refsIn(toks) {
+  const r = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.t === 'id' && isOp(toks[i + 1], '.') && toks[i + 2]) {
+      if (toks[i + 2].t === 'id' && !isOp(toks[i + 3], '(')) { r.push({ alias: t.v, col: toks[i + 2].v }); i += 2; }
+      else if (isOp(toks[i + 2], '*')) { r.push({ alias: t.v, col: '*' }); i += 2; }
+    }
+  }
+  return r;
+}
+
+function asRef(tt) {
+  if (tt.length === 3 && tt[0].t === 'id' && isOp(tt[1], '.') && tt[2].t === 'id') return { alias: tt[0].v, col: tt[2].v };
+  if (tt.length === 1 && tt[0].t === 'id') {
+    const v = tt[0].v;
+    if (tt[0].raw && NOT_REF.has(up(v))) return null;
+    if (/^[@:]/.test(v)) return null;
+    return { alias: null, col: v };
+  }
+  return null;
+}
+
+function splitJoins(ft) {
+  const segs = [];
+  let d = 0, start = 0, jt = 'FROM', i = 0;
+  while (i < ft.length) {
+    const t = ft[i];
+    if (isOp(t, '(')) d++;
+    else if (isOp(t, ')')) d--;
+    else if (d === 0) {
+      const k = kwOf(t);
+      if (k && (JOIN_PRE.has(k) || k === 'JOIN')) {
+        let j = i;
+        const words = [];
+        while (j < ft.length && kwOf(ft[j]) && kwOf(ft[j]) !== 'JOIN' && kwOf(ft[j]) !== 'APPLY') { words.push(kwOf(ft[j])); j++; }
+        const term = kwOf(ft[j]);
+        if (term === 'JOIN' || term === 'APPLY') {
+          segs.push({ jt, toks: ft.slice(start, i) });
+          const ws = term === 'JOIN' ? words.filter(w => w !== 'OUTER') : words;
+          jt = (ws.join(' ') + (term === 'APPLY' ? ' APPLY' : '')).trim() || 'INNER';
+          start = j + 1;
+          i = j + 1;
+          continue;
+        }
+      } else if (isOp(t, ',')) {
+        segs.push({ jt, toks: ft.slice(start, i) });
+        jt = 'CROSS';
+        start = i + 1;
+      }
+    }
+    i++;
+  }
+  segs.push({ jt, toks: ft.slice(start) });
+  return segs.filter(s => s.toks.length);
+}
+
+function skipParen(tt, i) {   // tt[i] 是 '(',回傳配對的 ')' 之後的位置
+  let d = 0, j = i;
+  for (; j < tt.length; j++) {
+    if (isOp(tt[j], '(')) d++;
+    else if (isOp(tt[j], ')')) { d--; if (d === 0) break; }
+  }
+  return j + 1;
+}
+
+const TABLE_HINTS = new Set(['NOLOCK', 'READPAST', 'UPDLOCK', 'HOLDLOCK', 'ROWLOCK', 'TABLOCK', 'TABLOCKX', 'READUNCOMMITTED', 'READCOMMITTED', 'REPEATABLEREAD', 'SERIALIZABLE', 'INDEX', 'FORCESEEK', 'NOWAIT', 'XLOCK']);
+
+function parseTableRef(tt) {
+  let i = 0, name = '';
+  if (isOp(tt[0], '(')) {
+    i = skipParen(tt, 0);
+    name = '(子查詢)';
+  } else {
+    const parts = [];
+    while (i < tt.length) {
+      parts.push(tt[i].v); i++;
+      if (isOp(tt[i], '.')) { i++; continue; }
+      break;
+    }
+    name = parts.join('.');
+    if (isOp(tt[i], '(')) {   // T (NOLOCK) 是提示,fn(x) 是表值函式
+      const hint = TABLE_HINTS.has(kwOf(tt[i + 1]));
+      i = skipParen(tt, i);
+      if (!hint) name += '(...)';
+    }
+  }
+  if (kwOf(tt[i]) === 'AS') i++;
+  let alias = null;
+  if (tt[i] && tt[i].t === 'id' && !['WITH', 'NOLOCK'].includes(kwOf(tt[i]))) alias = tt[i].v;
+  return { name, alias: alias || name.replace(/\(\.\.\.\)$/, '').split('.').pop() };
+}
+
+function parseSelItem(tt) {
+  let out = null, body = tt;
+  let asIdx = -1;
+  depthWalk(tt, (t, i, d) => { if (d === 0 && kwOf(t) === 'AS') asIdx = i; });
+  if (asIdx > 0 && asIdx === tt.length - 2 && tt[asIdx + 1].t === 'id') {
+    out = tt[asIdx + 1].v; body = tt.slice(0, asIdx);
+  } else if (tt.length >= 2) {
+    const last = tt[tt.length - 1], prev = tt[tt.length - 2];
+    if (last.t === 'id' && !NOT_ALIAS.has(kwOf(last)) && (prev.t === 'id' || prev.t === 'num' || prev.t === 'str' || isOp(prev, ')'))) {
+      out = last.v; body = tt.slice(0, -1);
+    }
+  }
+  if (body.length === 1 && isOp(body[0], '*')) return { kind: 'star', alias: null, out, text: '*' };
+  if (body.length === 3 && body[0].t === 'id' && isOp(body[1], '.') && isOp(body[2], '*')) return { kind: 'star', alias: body[0].v, out, text: body[0].v + '.*' };
+  const r = asRef(body);
+  if (r) return { kind: 'col', alias: r.alias, col: r.col, out, text: tokText(body) };
+  return { kind: 'expr', refs: refsIn(body), out, text: tokText(body), sub: hasSub(body) };
+}
+
+// Oracle 的 b.id(+):拿掉 (+),並回傳加了 (+) 的那個別名(它是被補 NULL 的外部連接那一邊)
+function stripPlus(toks) {
+  const out = [];
+  let outer = null;
+  for (let i = 0; i < toks.length; i++) {
+    if (isOp(toks[i], '(') && isOp(toks[i + 1], '+') && isOp(toks[i + 2], ')')) {
+      if (out.length >= 3 && isOp(out[out.length - 2], '.')) outer = out[out.length - 3].v;
+      i += 2;
+      continue;
+    }
+    out.push(toks[i]);
+  }
+  return { toks: out, outer };
+}
+
+function classify(ct, ctx, single, known) {
+  const text = tokText(ct);
+  const fill = a => a && { alias: a.alias || ctx || single || null, col: a.col };
+  const cmp = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
+  const idx = depthWalk(ct, (t, i, d) => d === 0 && t.t === 'op' && cmp.has(t.v));
+  let L = null, R = null;
+  if (idx > 0) {
+    L = fill(asRef(ct.slice(0, idx)));
+    R = fill(asRef(ct.slice(idx + 1)));
+    if (L && R && L.alias && R.alias && up(L.alias) !== up(R.alias)) return { kind: 'link', a: L, b: R, op: ct[idx].v, text };
+  }
+  let refs = refsIn(ct);
+  if (hasSub(ct) && known) refs = refs.filter(r => known(r.alias));   // 子查詢裡自己的別名不算
+  const aliases = [...new Set(refs.map(r => up(r.alias)))];
+  if (aliases.length >= 2 && !hasSub(ct)) {
+    const a = refs[0];
+    const b = refs.find(r => up(r.alias) !== up(a.alias));
+    return { kind: 'link', a, b, op: 'ƒ', text };
+  }
+  const one = L || R;
+  if (one && one.alias) return { kind: 'filter', alias: one.alias, cols: [one], text };
+  if (refs.length) return { kind: 'filter', alias: refs[0].alias, cols: refs.filter(r => up(r.alias) === up(refs[0].alias)), text };
+  return { kind: 'filter', alias: ctx || single || null, cols: [], text };
+}
+
+function parseSQL(sql) {
+  const warnings = [];
+  let toks = tokenize(sql);
+  const semi = depthWalk(toks, (t, i, d) => d === 0 && isOp(t, ';'));
+  if (semi >= 0) toks = toks.slice(0, semi);
+
+  // 找出最外層的子句位置
+  const marks = [];
+  depthWalk(toks, (t, i, d) => {
+    if (d !== 0 || isOp(t, '(') || isOp(t, ')')) return;
+    const k = kwOf(t);
+    if (k === 'SELECT' || k === 'FROM' || k === 'WHERE' || k === 'HAVING') marks.push({ name: k, idx: i, skip: 1 });
+    else if (k === 'UNION' || k === 'INTERSECT' || k === 'EXCEPT') marks.push({ name: 'UNION', idx: i, skip: 1 });
+    else if ((k === 'GROUP' || k === 'ORDER') && kwOf(toks[i + 1]) === 'BY') marks.push({ name: k + ' BY', idx: i, skip: 2 });
+  });
+  const firstSel = marks.findIndex(m => m.name === 'SELECT');
+  if (firstSel < 0) throw new Error('找不到 SELECT 子句');
+  const use = marks.slice(firstSel);
+  const clauses = {};
+  for (let m = 0; m < use.length; m++) {
+    if (use[m].name === 'UNION') { warnings.push('偵測到 UNION / INTERSECT / EXCEPT,只解析第一個 SELECT。'); break; }
+    const end = m + 1 < use.length ? use[m + 1].idx : toks.length;
+    if (!clauses[use[m].name]) clauses[use[m].name] = toks.slice(use[m].idx + use[m].skip, end);
+  }
+
+  // FROM / JOIN
+  const tables = [];
+  const byAlias = new Map();
+  const segs = splitJoins(clauses['FROM'] || []);
+  if (!segs.length) throw new Error('找不到 FROM 子句');
+  segs.forEach((seg, k) => {
+    const onIdx = depthWalk(seg.toks, (t, i, d) => d === 0 && i > 0 && (kwOf(t) === 'ON' || kwOf(t) === 'USING'));
+    const usingJoin = onIdx >= 0 && kwOf(seg.toks[onIdx]) === 'USING';
+    const tt = onIdx < 0 ? seg.toks : seg.toks.slice(0, onIdx);
+    const rest = onIdx < 0 ? [] : seg.toks.slice(onIdx + 1);
+    const ref = parseTableRef(tt);
+    const t = {
+      alias: ref.alias, name: ref.name, jt: k === 0 ? 'FROM' : seg.jt, root: k === 0,
+      on: usingJoin ? [] : rest, using: usingJoin ? rest.filter(x => x.t === 'id').map(x => x.v) : [],
+      order: k, cols: new Map(), filters: [], star: false, depth: 0
+    };
+    if (/NATURAL/.test(seg.jt)) warnings.push(`${t.alias} 是 NATURAL JOIN,語法裡沒有寫出關聯欄位,所以畫不出關聯線。`);
+    tables.push(t);
+    byAlias.set(up(t.alias), t);
+  });
+  const known = alias => byAlias.has(up(alias));
+
+  const single = tables.length === 1 ? tables[0].alias : null;
+  const warned = new Set();
+  const tbl = (alias, quiet) => {
+    const t = alias ? byAlias.get(up(alias)) : null;
+    if (!t && alias && !quiet && !warned.has(up(alias))) { warned.add(up(alias)); warnings.push(`別名 ${alias} 沒有出現在 FROM / JOIN 中(可能來自子查詢),已略過。`); }
+    return t;
+  };
+  const touch = (ref, flag, quiet) => {
+    const t = tbl(ref.alias, quiet);
+    if (!t) return null;
+    if (ref.col === '*') { t.star = true; return t; }
+    const key = up(ref.col);
+    let c = t.cols.get(key);
+    if (!c) { c = { name: ref.col, sel: false, join: false, flt: false, n: t.cols.size }; t.cols.set(key, c); }
+    if (flag === 'sel') { if (c.sel !== true) c.sel = true; }
+    else if (flag === 'fx') { if (!c.sel) c.sel = 'fx'; }
+    else c[flag] = true;
+    return t;
+  };
+
+  const links = [];
+  const filters = [];   // 全部條件(ON 常數條件 + WHERE)
+  const addCond = (cond, where, jt, joinTable) => {
+    if (cond.kind === 'link') {
+      let a = cond.a, b = cond.b;
+      if (cond.outer) {          // Oracle (+):被補 NULL 的那一邊放在 to,等同 LEFT JOIN
+        if (up(a.alias) === up(cond.outer)) [a, b] = [b, a];
+        jt = 'LEFT';
+      } else if (joinTable && up(a.alias) === up(joinTable.alias) && up(b.alias) !== up(joinTable.alias)) [a, b] = [b, a];
+      const ta = touch(a, 'join'), tb = touch(b, 'join');
+      if (ta && tb) {
+        if (where === 'WHERE') {   // FROM A, B WHERE A.x = B.x 其實就是 INNER JOIN
+          const later = ta.order > tb.order ? ta : tb;
+          if (later.jt === 'CROSS') later.jt = 'INNER';
+        }
+        links.push({ from: { alias: ta.alias, col: a.col }, to: { alias: tb.alias, col: b.col }, op: cond.op, jt, where, text: cond.text });
+      }
+    } else {
+      const t = tbl(cond.alias, true);
+      cond.cols.forEach(c => touch(c, 'flt', true));
+      if (t) t.filters.push({ text: cond.text, where, jt });
+      filters.push({ text: cond.text, where, jt, alias: t ? t.alias : null });
+    }
+  };
+
+  let warnedUsing = false;
+  tables.forEach(t => {
+    if (t.root) return;
+    splitAnd(t.on).forEach(ct => addCond(classify(ct, t.alias, single, known), 'ON', t.jt, t));
+    if (t.using.length) {
+      if (!warnedUsing) { warnedUsing = true; warnings.push('USING (...) 沒有指出左邊是哪個表,已假設是前一個表。'); }
+      const prev = tables[t.order - 1];
+      t.using.forEach(c => addCond({ kind: 'link', a: { alias: prev.alias, col: c }, b: { alias: t.alias, col: c }, op: '=', text: `USING (${c})` }, 'ON', t.jt, t));
+    }
+  });
+
+  const whereList = [];
+  const whereToks = clauses['WHERE'] || [];
+  splitAnd(whereToks).forEach(ct0 => {
+    const { toks: ct, outer } = stripPlus(ct0);
+    const c = classify(ct, null, single, known);
+    c.text = tokText(ct0);     // 顯示時保留原本的 (+)
+    if (outer) {
+      const ot = tbl(outer, true);
+      if (ot) ot.jt = 'LEFT';
+      if (c.kind === 'link') c.outer = outer;
+    }
+    whereList.push({ text: c.text, kind: c.kind, alias: c.kind === 'filter' ? c.alias : (c.a.alias + ' ↔ ' + c.b.alias) });
+    addCond(c, 'WHERE', 'INNER', null);
+  });
+
+  // SELECT 清單
+  let st = (clauses['SELECT'] || []).slice();
+  while (st.length && ['DISTINCT', 'ALL'].includes(kwOf(st[0]))) st.shift();
+  if (kwOf(st[0]) === 'TOP') {
+    st.shift();
+    if (isOp(st[0], '(')) { const e = depthWalk(st, (t, i, d) => d === 0 && isOp(t, ')')); st = st.slice(e + 1); } else st.shift();
+    if (kwOf(st[0]) === 'PERCENT') st.shift();
+  }
+  const select = splitComma(st).map(parseSelItem);
+  select.forEach(it => {
+    if (it.kind === 'star') { if (it.alias) { const t = tbl(it.alias); if (t) t.star = true; } else tables.forEach(t => { t.star = true; }); }
+    else if (it.kind === 'col') { const a = it.alias || single; if (a) touch({ alias: a, col: it.col }, 'sel'); }
+    else it.refs.forEach(r => touch(r, 'fx', it.sub));
+  });
+  if (!single) {
+    const bare = [...new Set(select.filter(it => it.kind === 'col' && !it.alias).map(it => it.col))];
+    if (bare.length) warnings.push(`欄位 ${bare.join('、')} 沒有加表別名,無法判斷屬於哪個資料表,所以沒有畫進方塊。`);
+  }
+
+  // 以 JOIN 順序決定由左到右的分層
+  tables.forEach((t, idx) => {
+    const partners = [];
+    links.forEach(l => {
+      const fa = up(l.from.alias), ta = up(l.to.alias), me = up(t.alias);
+      const other = fa === me ? ta : ta === me ? fa : null;
+      if (other && byAlias.get(other) && byAlias.get(other).order < idx) partners.push(byAlias.get(other));
+    });
+    t.depth = partners.length ? Math.max(...partners.map(p => p.depth)) + 1 : 0;
+  });
+
+  return {
+    tables, links, select, where: whereList, filters, warnings,
+    groupBy: clauses['GROUP BY'] ? tokText(clauses['GROUP BY']) : '',
+    having: clauses['HAVING'] ? tokText(clauses['HAVING']) : '',
+    orderBy: clauses['ORDER BY'] ? tokText(clauses['ORDER BY']) : ''
+  };
+}
+// 轉成容易閱讀 / 序列化的純物件(parseSQL 回傳的 cols 是 Map)
+function modelToJSON(m) {
+  return {
+    tables: m.tables.map(t => ({
+      alias: t.alias, table: t.name, join: t.jt, level: t.depth, allColumns: t.star,
+      columns: [...t.cols.values()].map(c => ({ name: c.name, select: !!c.sel, joinKey: c.join, usedInCondition: c.flt })),
+      conditions: t.filters.map(f => ({ clause: f.where, text: f.text }))
+    })),
+    relations: m.links.map(l => ({ from: l.from.alias + '.' + l.from.col, to: l.to.alias + '.' + l.to.col, op: l.op, join: l.jt, source: l.where })),
+    where: m.where.map(w => w.text),
+    select: m.select.map(i => ({ kind: i.kind, text: i.text, as: i.out })),
+    groupBy: m.groupBy, having: m.having, orderBy: m.orderBy,
+    warnings: m.warnings
+  };
+}
+// </parser>
+
+/* ---------- 畫面 ---------- */
+const SAMPLE = `SELECT F.FLOW_KEY,
+       F.FLOW_PROCESS,
+       C.CUSTOMER_ID,
+       C.CUSTOMER_NAME,
+       I.ITEM_ID,
+       I.ITEM_NAME,
+       I.SHORT_NAME,
+       F.FLOW_ID,
+       F.FLOW_VER,
+       F.FLOW_NAME,
+       IG.ITEM_GROUP_ID,
+       I.LOT_QTY AS ITEM_LOT_QTY,
+       WT.WO_TYPE_ID,
+       WT.WO_TYPE_NAME,
+       A.*,
+       CASE WHEN U.ITEM_STEP_UOM_KEY IS NULL THEN I.LOT_QTY ELSE U.LOT_QTY END AS LOT_QTY,
+       CASE WHEN U.ITEM_STEP_UOM_KEY IS NULL THEN I.ITEM_UOM ELSE U.UOM END AS UOM,
+       CASE WHEN U.ITEM_STEP_UOM_KEY IS NULL THEN 1 ELSE U.UOM_QTY END AS UOM_QTY,
+       SCL.DATA_NAME AS FLOW_PROCESS_NAME
+  FROM SSCH_WO_MST A
+  JOIN SBRM_WO_TYPE WT
+    ON A.WO_TYPE_KEY = WT.WO_TYPE_KEY
+  JOIN SBRM_FLOW F
+    ON A.FLOW_KEY = F.FLOW_KEY
+  JOIN SBRM_FLOW_NODE_PATH P
+    ON F.DIA_KEY = P.DIA_KEY
+   AND P.FROM_NODE_KEY = '*'
+  JOIN SBRM_FLOW_NODE N
+    ON P.TO_NODE_KEY = N.NODE_KEY
+  LEFT JOIN SBRM_ITEM_STEP_UOM U
+    ON N.STEP_KEY = U.STEP_KEY
+   AND A.ITEM_KEY = U.ITEM_KEY
+  JOIN SBRM_ITEM I
+    ON A.ITEM_KEY = I.ITEM_KEY
+  JOIN SBRM_ITEM_GROUP IG
+    ON I.ITEM_GROUP_KEY = IG.ITEM_GROUP_KEY
+  LEFT JOIN SBRM_CUSTOMER C
+    ON A.CUSTOMER_KEY = C.CUSTOMER_KEY
+  LEFT JOIN SSYS_COMBOBOX_LIST SCL
+    ON F.FLOW_PROCESS = SCL.DATA_ID
+   AND DATA_TYPE = 'FLOW_PROCESS_TYPE'
+--`;
+
+const $ = id => document.getElementById(id);
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v === false || v == null) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(c)); }
+  return e;
+}
+function s(tag, attrs) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  return e;
+}
+
+let current = null;
+const rowEls = new Map();
+const boxEls = new Map();
+
+/* ---------- JOIN 類型 ---------- */
+function jkind(jt) {
+  jt = String(jt || 'INNER').toUpperCase();
+  if (/OUTER APPLY/.test(jt)) return 'left';
+  if (/APPLY/.test(jt)) return 'inner';
+  if (/LEFT/.test(jt)) return 'left';
+  if (/RIGHT/.test(jt)) return 'right';
+  if (/FULL/.test(jt)) return 'full';
+  if (/CROSS/.test(jt)) return 'cross';
+  return 'inner';
+}
+// //const JLABEL = { inner: 'INNER JOIN', left: 'LEFT JOIN', right: 'RIGHT JOIN', full: 'FULL JOIN', cross: 'CROSS JOIN' };
+const JLABEL = { inner: '', left: 'LEFT', right: 'RIGHT', full: 'FULL', cross: 'CROSS' };
+const jlabel = jt => /APPLY/i.test(jt) ? String(jt).toUpperCase() : JLABEL[jkind(jt)];
+// [起點端, 終點端] 是否保留該表的全部資料列(實心點)。起點是先出現的表,終點是 JOIN 進來的表。
+const KEEP = { inner: [0, 0], left: [1, 0], right: [0, 1], full: [1, 1], cross: [1, 1] };
+
+function buildLegend() {
+  const legend = document.querySelector('.legend');
+  ['inner', 'left', 'right', 'full'].forEach(kind => {
+    const svg = s('svg', { class: 'lg', width: 60, height: 12, viewBox: '0 0 60 12' });
+    const g = s('g', { class: 'lk ' + kind });
+    g.append(
+      s('path', { d: 'M6 6 L54 6' }),
+      s('circle', { cx: 6, cy: 6, r: 3.5, class: KEEP[kind][0] ? 'on' : 'off' }),
+      s('circle', { cx: 54, cy: 6, r: 3.5, class: KEEP[kind][1] ? 'on' : 'off' }));
+    svg.append(g);
+    legend.append(h('span', null, svg, JLABEL[kind]));
+  });
+  legend.append(h('span', null, '● 保留該表全部資料列 ○ 只保留配對到的資料列'));
+}
+
+function boxEl(t) {
+  const kind = t.root ? 'root' : jkind(t.jt);
+  const rank = c => c.join ? 0 : c.sel ? 1 : 2;
+  const cols = [...t.cols.values()].sort((a, b) => rank(a) - rank(b) || a.n - b.n);
+  const rows = [];
+  if (t.star) rows.push(h('div', { class: 'row' }, h('span', { class: 'chk on' }), h('span', { class: 'nm', text: '* (全部欄位)' })));
+  cols.forEach(c => {
+    const key = up(t.alias) + '.' + up(c.name);
+    const row = h('div', { class: 'row' + (c.join ? ' key' : ''), 'data-key': key },
+      h('span', { class: 'chk' + (c.sel === true ? ' on' : c.sel === 'fx' ? ' fx' : ''), text: c.sel === 'fx' ? 'ƒ' : '' }),
+      h('span', { class: 'nm', text: c.name }),
+      c.join ? h('span', { class: 'tag', text: 'JOIN' }) : null);
+    row.addEventListener('mouseenter', () => highlight(key));
+    row.addEventListener('mouseleave', () => highlight(null));
+    rowEls.set(key, row);
+    rows.push(row);
+  });
+  if (!rows.length) rows.push(h('div', { class: 'row muted' }, '(沒有引用欄位)'));
+  const box = h('div', { class: 'box ' + kind },
+    h('div', { class: 'hd' },
+      h('span', { class: 'al', text: t.alias }),
+      h('span', { class: 'tn', text: t.name }),
+      t.root ? null : h('span', { class: 'jt', text: jlabel(t.jt) })),
+    rows,
+    t.filters.length ? h('div', { class: 'ft' }, t.filters.map(f => h('div', null, h('b', { text: f.where }), f.text))) : null);
+  boxEls.set(up(t.alias), box);
+  return box;
+}
+
+/* ---------- 拖曳 ---------- */
+const posCache = new Map();   // 使用者拖過的位置(key 是別名),修改 SQL 重畫時沿用
+let lastSig = '';
+
+function fitCanvas() {        // 畫布大小跟著方塊的最右、最下緣
+  let w = 0, hgt = 0;
+  boxEls.forEach(b => { w = Math.max(w, b.offsetLeft + b.offsetWidth); hgt = Math.max(hgt, b.offsetTop + b.offsetHeight); });
+  $('layers').style.width = (w + 26) + 'px';
+  $('layers').style.height = (hgt + 26) + 'px';
+}
+
+/* ---------- 選取(點選、Shift 加選、框選)與群組移動 ---------- */
+const sel = new Set();        // 被選取的方塊(key 是別名大寫)
+
+function applySel() {
+  boxEls.forEach((b, k) => b.classList.toggle('sel', sel.has(k)));
+  const n = sel.size;
+  $('selinfo').textContent = n
+    ? `已選取 ${n} 個資料表,拖曳其中任一個的標題列就會一起移動(方向鍵也可以)`
+    : '拖曳空白處可以框選多個資料表,Shift 或 Ctrl 加選;點標題列選取單一個';
+  $('selClear').hidden = !n;
+}
+
+let moveFrame = 0;
+function scheduleDraw() { if (!moveFrame) moveFrame = requestAnimationFrame(() => { moveFrame = 0; draw(); }); }
+
+const originsOf = keys => keys.filter(k => boxEls.has(k)).map(k => { const b = boxEls.get(k); return { key: k, box: b, x: b.offsetLeft, y: b.offsetTop }; });
+
+function moveGroup(origins, dx, dy) {
+  let minX = Infinity, minY = Infinity;
+  origins.forEach(o => { minX = Math.min(minX, o.x); minY = Math.min(minY, o.y); });
+  dx = Math.max(dx, -minX); dy = Math.max(dy, -minY);      // 整組不超出左、上邊界
+  origins.forEach(o => {
+    const x = Math.round(o.x + dx), y = Math.round(o.y + dy);
+    o.box.style.left = x + 'px'; o.box.style.top = y + 'px';
+    posCache.set(o.key, { x, y });
+  });
+  fitCanvas();
+  scheduleDraw();
+}
+
+function enableDrag(box, key) {
+  const hd = box.querySelector('.hd');
+  hd.tabIndex = 0;
+  hd.title = '拖曳移動;點一下選取,Shift / Ctrl + 點擊加選或取消';
+  hd.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    const wasSel = sel.has(key);
+    if (!wasSel) {
+      if (!additive) sel.clear();
+      sel.add(key);
+      applySel();
+    }
+    hd.setPointerCapture(e.pointerId);
+    const origins = originsOf([...sel]);
+    const sx = e.clientX, sy = e.clientY;
+    let moved = false;
+    origins.forEach(o => o.box.classList.add('drag'));
+    const move = ev => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+      moved = true;
+      moveGroup(origins, dx, dy);
+    };
+    const up = () => {
+      origins.forEach(o => o.box.classList.remove('drag'));
+      hd.removeEventListener('pointermove', move);
+      hd.removeEventListener('pointerup', up);
+      hd.removeEventListener('pointercancel', up);
+      if (!moved && wasSel) {          // 只是點一下已選取的方塊
+        if (additive) sel.delete(key);                     // Shift 點擊:取消這一個
+        else if (sel.size > 1) { sel.clear(); sel.add(key); }   // 一般點擊:改成只選這一個
+        applySel();
+      }
+    };
+    hd.addEventListener('pointermove', move);
+    hd.addEventListener('pointerup', up);
+    hd.addEventListener('pointercancel', up);
+  });
+  hd.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {            // 鍵盤選取 / 取消選取
+      e.preventDefault();
+      if (sel.has(key)) sel.delete(key); else sel.add(key);
+      applySel();
+      return;
+    }
+    const step = e.shiftKey ? 48 : 12;
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    if (!sel.has(key)) { sel.clear(); sel.add(key); applySel(); }
+    moveGroup(originsOf([...sel]), d[0], d[1]);
+  });
+}
+
+// 在空白處按下並拖曳:框選
+function enableMarquee() {
+  const canvas = $('canvas'), m = $('marquee');
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('.box')) return;
+    e.preventDefault();
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    const base = additive ? new Set(sel) : new Set();
+    const cr = canvas.getBoundingClientRect();
+    const sx = e.clientX - cr.left, sy = e.clientY - cr.top;
+    let moved = false;
+    canvas.setPointerCapture(e.pointerId);
+    const move = ev => {
+      const r = canvas.getBoundingClientRect();
+      const x = ev.clientX - r.left, y = ev.clientY - r.top;
+      if (!moved && Math.abs(x - sx) + Math.abs(y - sy) < 4) return;
+      moved = true;
+      const L = Math.min(sx, x), T = Math.min(sy, y), W = Math.abs(x - sx), H = Math.abs(y - sy);
+      m.hidden = false;
+      m.style.left = L + 'px'; m.style.top = T + 'px'; m.style.width = W + 'px'; m.style.height = H + 'px';
+      sel.clear();
+      base.forEach(k => sel.add(k));
+      boxEls.forEach((b, k) => {
+        if (b.offsetLeft < L + W && b.offsetLeft + b.offsetWidth > L && b.offsetTop < T + H && b.offsetTop + b.offsetHeight > T) sel.add(k);
+      });
+      applySel();
+    };
+    const up = () => {
+      m.hidden = true;
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
+      if (!moved && !additive) { sel.clear(); applySel(); }    // 點空白處:取消選取
+    };
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+  });
+}
+
+// 先用 flex 排出預設位置,量好座標後改成絕對定位,方塊才能自由移動
+function freeze() {
+  const layers = $('layers');
+  const lr = layers.getBoundingClientRect();
+  const placed = [];
+  boxEls.forEach((box, key) => { const r = box.getBoundingClientRect(); placed.push([key, box, r.left - lr.left, r.top - lr.top]); });
+  layers.replaceChildren();
+  layers.classList.add('free');
+  placed.forEach(([key, box, x, y]) => {
+    const p = posCache.get(key);
+    box.classList.add('free');
+    box.style.left = (p ? p.x : x) + 'px';
+    box.style.top = (p ? p.y : y) + 'px';
+    layers.append(box);
+    enableDrag(box, key);
+  });
+  fitCanvas();
+}
+
+function render(model) {
+  rowEls.clear(); boxEls.clear();
+  const sig = model.tables.map(t => up(t.alias)).join(',');
+  if (sig !== lastSig) { posCache.clear(); lastSig = sig; }   // 資料表組成變了就重新排列
+  const layers = $('layers');
+  layers.replaceChildren();
+  layers.classList.remove('free');
+  layers.style.width = ''; layers.style.height = '';
+  const maxD = Math.max(0, ...model.tables.map(t => t.depth));
+  for (let d = 0; d <= maxD; d++) {
+    const ts = model.tables.filter(t => t.depth === d);
+    if (ts.length) layers.append(h('div', { class: 'layer' }, ts.map(boxEl)));
+  }
+  freeze();
+  [...sel].forEach(k => { if (!boxEls.has(k)) sel.delete(k); });   // 已不存在的資料表退出選取
+  applySel();
+  renderPanels(model);
+  $('warnings').replaceChildren(...model.warnings.map(w => h('div', { class: 'warn', text: w })));
+  draw();
+}
+
+function highlight(key) {
+  const svg = $('links');
+  svg.classList.toggle('hasHl', !!key);
+  svg.querySelectorAll('g.lk').forEach(g => g.classList.toggle('hl', !!key && (g.dataset.a === key || g.dataset.b === key)));
+  rowEls.forEach((el, k) => el.classList.toggle('hl', !!key && k === key));
+}
+
+function draw() {
+  if (!current) return;
+  const canvas = $('canvas'), svg = $('links');
+  svg.replaceChildren();
+  const cr = canvas.getBoundingClientRect();
+  svg.setAttribute('width', canvas.scrollWidth);
+  svg.setAttribute('height', canvas.scrollHeight);
+  const labeled = new Set();
+  current.links.forEach(l => {
+    const ka = up(l.from.alias) + '.' + up(l.from.col), kb = up(l.to.alias) + '.' + up(l.to.col);
+    const ra = rowEls.get(ka), rb = rowEls.get(kb);
+    if (!ra || !rb) return;
+    const ba = boxEls.get(up(l.from.alias)).getBoundingClientRect();
+    const bb = boxEls.get(up(l.to.alias)).getBoundingClientRect();
+    const yA = ra.getBoundingClientRect(); const yB = rb.getBoundingClientRect();
+    const y1 = yA.top - cr.top + yA.height / 2, y2 = yB.top - cr.top + yB.height / 2;
+    let x1, x2, c1x, c2x;
+    if (ba.right + 30 <= bb.left) {
+      x1 = ba.right - cr.left; x2 = bb.left - cr.left;
+      const dx = Math.max(40, (x2 - x1) / 2); c1x = x1 + dx; c2x = x2 - dx;
+    } else if (bb.right + 30 <= ba.left) {
+      x1 = ba.left - cr.left; x2 = bb.right - cr.left;
+      const dx = Math.max(40, (x1 - x2) / 2); c1x = x1 - dx; c2x = x2 + dx;
+    } else {
+      x1 = ba.right - cr.left; x2 = bb.right - cr.left;
+      c1x = c2x = Math.max(x1, x2) + 56;
+    }
+    const kind = jkind(l.jt);
+    const g = s('g', { class: 'lk ' + kind, 'data-a': ka, 'data-b': kb });
+    g.append(
+      s('path', { d: `M${x1} ${y1} C${c1x} ${y1} ${c2x} ${y2} ${x2} ${y2}` }),
+      s('circle', { cx: x1, cy: y1, r: 3.5, class: KEEP[kind][0] ? 'on' : 'off' }),
+      s('circle', { cx: x2, cy: y2, r: 3.5, class: KEEP[kind][1] ? 'on' : 'off' }));
+    const jkey = up(l.to.alias) + l.where;
+    if (!labeled.has(jkey)) {      // 每個 JOIN 在線上標一次類型
+      labeled.add(jkey);
+      const parts = [jlabel(l.jt)];
+      if (l.op !== '=') parts.push(l.op);
+      if (parts.length) {
+        const mx = (x1 + 3 * c1x + 3 * c2x + x2) / 8, my = (y1 + y2) / 2;
+        const tx = s('text', { x: mx, y: my + 3.5, 'text-anchor': 'middle' });
+        tx.textContent = parts.join(' ');
+        g.append(tx);
+        svg.append(g);
+        try {
+          const bb2 = tx.getBBox();
+          const rc = s('rect', { x: bb2.x - 5, y: bb2.y - 2, width: bb2.width + 10, height: bb2.height + 4, rx: 3 });
+          g.insertBefore(rc, tx);
+        } catch (e) { /* 預覽時 getBBox 可能無法使用 */ }
+        return;
+      }
+    }
+    svg.append(g);
+  });
+}
+
+function renderPanels(m) {
+  const okLink = m.links.length;
+  const nCond = m.where.length + m.filters.filter(f => f.where === 'ON').length;
+  const outer = m.filters.filter(f => f.where === 'ON' && !(f.jt === 'INNER' || f.jt === 'CROSS'));
+
+  const wp = $('wherePanel');
+  wp.replaceChildren(...[
+    h('h2', null, 'WHERE 條件', h('small', { text: `${m.tables.length} 個資料表 · ${okLink} 條關聯 · ${nCond} 個條件` })),
+    m.where.length
+      ? m.where.map(w => h('div', { class: 'cond' }, h('span', { class: 'chip', text: w.alias || '未歸屬' }), h('code', { text: w.text })))
+      : h('p', { class: 'none', text: '這個查詢沒有 WHERE。' }),
+    m.filters.some(f => f.where === 'ON') ? h('h3', { text: 'JOIN ... ON 裡的常數條件' }) : null,
+    m.filters.filter(f => f.where === 'ON').map(f => h('div', { class: 'cond' },
+      h('span', { class: 'chip', text: f.alias || '未歸屬' }), h('code', { text: f.text }))),
+    outer.length ? h('p', { class: 'note', text: 'LEFT / RIGHT / FULL JOIN 的 ON 條件只決定哪些資料列配得上,不會把主表的資料列濾掉,這和寫在 WHERE 不一樣。' }) : null,
+    m.groupBy ? [h('h3', { text: 'GROUP BY' }), h('div', { class: 'cond' }, h('code', { text: m.groupBy }))] : null,
+    m.having ? [h('h3', { text: 'HAVING' }), h('div', { class: 'cond' }, h('code', { text: m.having }))] : null,
+    m.orderBy ? [h('h3', { text: 'ORDER BY' }), h('div', { class: 'cond' }, h('code', { text: m.orderBy }))] : null
+  ].flat(Infinity).filter(Boolean));   // replaceChildren 不會攤平陣列,也不會略過 null
+
+  const label = { star: '全部', col: '欄位', expr: '運算式' };
+  $('outPanel').replaceChildren(
+    h('h2', null, '輸出欄位', h('small', { text: `${m.select.length} 項` })),
+    h('div', { class: 'oclist' }, m.select.map(it => h('div', { class: 'oc' },
+      h('span', { class: 'ty', text: label[it.kind] }),
+      h('code', { text: it.text }),
+      it.out ? h('span', { class: 'as', text: '→ ' + it.out }) : null))));
+}
+
+function clearView() {
+  current = null;
+  rowEls.clear(); boxEls.clear();
+  posCache.clear(); lastSig = '';
+  sel.clear(); applySel();
+  $('layers').classList.remove('free');
+  $('layers').style.width = ''; $('layers').style.height = '';
+  $('layers').replaceChildren();
+  $('links').replaceChildren();
+  $('warnings').replaceChildren();
+  $('wherePanel').replaceChildren();
+  $('outPanel').replaceChildren();
+  $('json').textContent = '';
+}
+
+function run() {
+  const msg = $('msg');
+  executeParse22();
+  if (!$('inputSql').value.trim()) { clearView(); msg.className = ''; msg.textContent = '貼上一段 SELECT 語法開始。'; return; }
+  try {
+    current = parseSQL($('inputSql').value);
+    render(current);
+    $('json').textContent = JSON.stringify(modelToJSON(current), null, 2);
+    msg.className = '';
+    msg.textContent = `已解析:${current.tables.length} 個資料表、${current.links.length} 條關聯。拖曳方塊標題可以移動位置,滑鼠移到欄位上可以標出它的關聯線。`;
+  } catch (e) {
+    clearView();
+    msg.className = 'err';
+    msg.textContent = '解析失敗:' + e.message;
+  }
+}
+
+$('run').addEventListener('click', run);
+$('sample').addEventListener('click', () => { $('inputSql').value = SAMPLE; run(); });
+$('selAll').addEventListener('click', () => { boxEls.forEach((b, k) => sel.add(k)); applySel(); });
+$('selClear').addEventListener('click', () => { sel.clear(); applySel(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && sel.size && !/^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName)) { sel.clear(); applySel(); }
+});
+enableMarquee();
+buildLegend();
+applySel();
+$('relayout').addEventListener('click', () => { posCache.clear(); if (current) render(current); });
+$('clear').addEventListener('click', () => { $('inputSql').value = ''; run(); $('inputSql').focus(); });
+let timer = null;
+$('inputSql').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 350); });   // 邊貼邊解析
+$('copyJson').addEventListener('click', () => {
+  const text = $('json').textContent;
+  const done = () => { $('copyJson').textContent = '已複製'; setTimeout(() => { $('copyJson').textContent = '複製 JSON'; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {});
+});
+$('inputSql').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } });
+new ResizeObserver(() => draw()).observe($('layers'));
+window.addEventListener('resize', draw);
+window.parseSQL = parseSQL; window.modelToJSON = modelToJSON;   // 也可以在 console 直接呼叫 parseSQL("SELECT ...")
+$('inputSql').value = SAMPLE;
+run();
+</script>
+</body>
+</html>
+
